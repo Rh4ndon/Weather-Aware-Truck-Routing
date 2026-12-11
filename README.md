@@ -149,7 +149,7 @@ Start the Django backend in one terminal:
 cd backend
 python3 -m venv .venv
 source .venv/bin/activate
-python -m pip install Django requests django-cors-headers
+python -m pip install -r requirements.txt
 python manage.py runserver 127.0.0.1:8000
 ```
 
@@ -162,6 +162,12 @@ npm run dev
 ```
 
 Open the local URL printed by Vite (normally `http://localhost:5173`). Vite proxies `/analyze/` requests to the Django server on port 8000. Both servers need internet access to use the routing, geocoding, map tile, and forecast services.
+
+### Deploy on Vercel
+
+The root `vercel.json` builds the frontend and Django backend as separate Vercel Services. The `/analyze/` rewrite sends weather-analysis requests to Django; other paths go to the frontend. Vercel detects Django from `backend/manage.py` and installs the packages listed in `backend/requirements.txt`.
+
+Set `DJANGO_SECRET_KEY` in the Vercel project environment variables before deploying. `DJANGO_DEBUG` defaults to `false`. `DJANGO_ALLOWED_HOSTS` defaults to `.vercel.app,localhost,127.0.0.1`; add your custom domain there if you use one. Pinning `backend/.python-version` keeps the backend on Python 3.12.
 
 ## External services
 
