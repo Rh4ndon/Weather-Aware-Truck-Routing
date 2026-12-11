@@ -20,5 +20,5 @@ from . import views
 
 urlpatterns = [
     path('admin/', admin.site.urls),
-    path('analyze/', views.classify_inputs, name='classify_inputs'),
+    path('analyze/', views.analyze_corridor, name='analyze_corridor'),
 ]
