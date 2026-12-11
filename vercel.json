@@ -4,7 +4,8 @@
       "root": "frontend/"
     },
     "my_backend": {
-      "root": "backend/"
+      "root": "backend/",
+      "entrypoint": "manage:app"
     }
   },
   "rewrites": [
