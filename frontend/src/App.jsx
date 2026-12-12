@@ -115,13 +115,19 @@ function LocationSearch({ id, label, value, onSelect }) {
       setSearching(true);
       setSearchError('');
       try {
-        const params = new URLSearchParams({ q: searchTerm, limit: '5', lang: 'en' });
-        const response = await fetch(`https://photon.komoot.io/api/?${params}`, {
-          signal: controller.signal,
+        const params = new URLSearchParams({
+          name: searchTerm,
+          count: '5',
+          language: 'en',
+          format: 'json',
         });
+        const response = await fetch(
+          `https://geocoding-api.open-meteo.com/v1/search?${params}`,
+          { signal: controller.signal },
+        );
         if (!response.ok) throw new Error(`Location search failed (${response.status}).`);
         const data = await response.json();
-        setResults(data.features || []);
+        setResults(data.results || []);
       } catch (error) {
         if (error.name !== 'AbortError') {
           setSearchError('Location search is unavailable. You can still select a point on the map.');
@@ -137,20 +143,13 @@ function LocationSearch({ id, label, value, onSelect }) {
     };
   }, [query, value]);
 
-  const selectResult = (feature) => {
-    const properties = feature.properties || {};
-    const primary = properties.name || properties.street || properties.city || 'Selected location';
-    const details = [
-      properties.street && properties.street !== primary ? properties.street : null,
-      properties.city,
-      properties.state,
-      properties.country,
-    ].filter((part, index, parts) => part && parts.indexOf(part) === index && part !== primary);
-    const displayName = [primary, ...details].join(', ');
-    const [lng, lat] = feature.geometry.coordinates;
+  const selectResult = (place) => {
+    const displayName = [place.name, place.admin1, place.country]
+      .filter((part, index, parts) => part && parts.indexOf(part) === index)
+      .join(', ');
     setQuery(displayName);
     setResults([]);
-    onSelect([Number(lat), Number(lng)], displayName);
+    onSelect([Number(place.latitude), Number(place.longitude)], displayName);
   };
 
   return (
@@ -164,7 +163,7 @@ function LocationSearch({ id, label, value, onSelect }) {
           setResults([]);
           setSearchError('');
         }}
-        placeholder={`Search ${label.toLowerCase()} by name or address`}
+        placeholder={`Search ${label.toLowerCase()} by city or postal code`}
         autoComplete="off"
         role="combobox"
         aria-autocomplete="list"
@@ -178,25 +177,24 @@ function LocationSearch({ id, label, value, onSelect }) {
           if (event.key === 'Escape') setResults([]);
         }}
       />
+      <span className="location-search-attribution">Place names © GeoNames via Open-Meteo</span>
       {searching && <span className="location-search-status">Searching locations…</span>}
       {searchError && <span className="location-search-status error">{searchError}</span>}
       {results.length > 0 && (
         <ul className="location-search-results" id={`${id}-results`} role="listbox">
-          {results.map((feature) => {
-            const properties = feature.properties || {};
+          {results.map((place) => {
             const resultLabel = [
-              properties.name || properties.street || properties.city || 'Location',
-              properties.city,
-              properties.state,
-              properties.country,
+              place.name || 'Location',
+              place.admin1,
+              place.country,
             ].filter((part, index, parts) => part && parts.indexOf(part) === index).join(', ');
             return (
-              <li key={`${properties.osm_type}-${properties.osm_id}-${resultLabel}`}>
+              <li key={`${place.id}-${resultLabel}`}>
                 <button
                   type="button"
                   role="option"
                   className="location-search-result"
-                  onClick={() => selectResult(feature)}
+                  onClick={() => selectResult(place)}
                 >
                   {resultLabel}
                 </button>

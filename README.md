@@ -123,7 +123,7 @@ Django responds with a `recommended_route_index`, one analysis object per submit
 
 The frontend is in `frontend/src/App.jsx`.
 
-1. It accepts place-name searches through Photon, and also supports map clicks and draggable markers.
+1. It accepts city and postal-code searches through the Open-Meteo Geocoding API, and also supports map clicks and draggable markers for precise locations.
 2. It requests route alternatives from Valhalla. Route alternatives are filtered so nearly identical paths are not presented as separate choices. Trips of 25 miles or less skip extra fallback routing requests; the app can show fewer than three routes when that is all the road network provides.
 3. It sends the selected route geometries, step-based time profiles, departure time, truck load, and checkpoint interval to Django at `POST /analyze/`.
 4. It renders the backend response as route lines, risk-colored checkpoint markers, summary cards, and the 48-hour heatmap.
@@ -176,7 +176,7 @@ For local development through the Vercel Services router, run `vercel dev` from 
 ## External services
 
 - [**Valhalla**](https://valhalla1.openstreetmap.de/route) — driving route geometry, alternatives, and step durations.
-- [**Photon**](https://photon.komoot.io/) — place-name search, backed by OpenStreetMap data.
+- [**Open-Meteo Geocoding API**](https://open-meteo.com/en/docs/geocoding-api) — city and postal-code search using GeoNames location data.
 - [**OpenStreetMap**](https://www.openstreetmap.org/copyright) — map tiles and underlying geographic data.
 - [**Open-Meteo**](https://open-meteo.com/en/docs) — hourly forecast data for corridor checkpoints.
 
@@ -184,4 +184,5 @@ For local development through the Vercel Services router, run `vercel dev` from 
 
 - Forecast coverage is limited to 48 hours. A route whose estimated duration exceeds that limit cannot be weather-analyzed.
 - Route alternatives depend on available roads and the routing service. The app shows the distinct routes it finds and does not duplicate a route just to reach three.
+- Name search is for cities, towns, and postal codes; use the map or drag a marker to select a street-level point.
 - Weather values are forecasts, not road-condition observations. Confirm changing conditions with current local sources before dispatch.
