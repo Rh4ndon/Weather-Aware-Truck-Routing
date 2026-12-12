@@ -2,6 +2,8 @@
 
 A React and Django app for comparing driving routes using forecast weather, truck load, checkpoint risk, and estimated travel time. The app requests road routes from Valhalla, requests hourly forecasts from Open-Meteo, and displays the analysis on a Leaflet map.
 
+**Live app:** [weather-aware-truck-routing-lovat-two.vercel.app](https://weather-aware-truck-routing-lovat-two.vercel.app/)
+
 ## Features
 
 - Search for origin and destination by place name, or set either point by clicking or dragging a map marker.
