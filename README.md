@@ -165,9 +165,11 @@ Open the local URL printed by Vite (normally `http://localhost:5173`). Vite prox
 
 ### Deploy on Vercel
 
-The root `vercel.json` builds the frontend and Django backend as separate Vercel Services. The `/analyze/` rewrite sends weather-analysis requests to Django; other paths go to the frontend. Vercel detects Django from `backend/manage.py` and installs the packages listed in `backend/requirements.txt`.
+The root `vercel.json` builds the frontend and Django backend as separate Vercel Services. The `/analyze/` rewrite sends weather-analysis requests to Django; other paths go to the frontend. The backend entrypoint is Django's `config.wsgi:application`; Vercel installs packages from `backend/requirements.txt` and reads Django settings through `backend/manage.py`.
 
 Set `DJANGO_SECRET_KEY` in the Vercel project environment variables before deploying. `DJANGO_DEBUG` defaults to `false`. `DJANGO_ALLOWED_HOSTS` defaults to `.vercel.app,localhost,127.0.0.1`; add your custom domain there if you use one. Pinning `backend/.python-version` keeps the backend on Python 3.12.
+
+For local development through the Vercel Services router, run `vercel dev` from the repository root and open the top-level URL it prints (normally `http://localhost:3000`). Vite's direct URL is an internal frontend server; use the top-level Vercel URL so `/analyze/` is routed to Django. The Vite proxy to port 8000 is enabled only for the separate `npm run dev` workflow.
 
 ## External services
 

@@ -5,7 +5,7 @@
     },
     "my_backend": {
       "root": "backend/",
-      "entrypoint": "manage:app"
+      "entrypoint": "config.wsgi:application"
     }
   },
   "rewrites": [
