@@ -137,7 +137,7 @@ The Django endpoint is `backend/config/views.py`, exposed at `/analyze/` by `bac
 1. It validates the departure time and route duration. Routes longer than 48 hours are rejected because the corridor weather analysis only covers 48 hours.
 2. It builds checkpoints at the requested interval and always includes the origin and destination.
 3. It estimates each checkpoint's arrival time by interpolating Valhalla's per-step distance and duration profile. If a route has no usable time profile, it falls back to proportional distance along the total route duration.
-4. It requests hourly `wind_speed_10m`, `rain`, `showers`, `snowfall`, and `weather_code` from Open-Meteo in UTC. The backend adds rain and showers before applying the rain thresholds.
+4. It requests hourly `wind_speed_10m`, `rain`, `showers`, `snowfall`, and `weather_code` from Open-Meteo in UTC. Shared checkpoint locations are fetched once, in concurrent batches of up to 50 locations. The backend adds rain and showers before applying the rain thresholds.
 5. It classifies each checkpoint using the worst wind, rain, or snow risk, builds route exposure totals, and ranks drivable routes using the recommendation rules above.
 6. It returns route summaries and checkpoint details, plus forecast risk points for each hour in the 48-hour heatmap.
 

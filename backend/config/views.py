@@ -1,9 +1,13 @@
 import json
+import logging
 import math
 import requests
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
+
+logger = logging.getLogger(__name__)
 
 SEVERITY_RANK = {
     "Low": 1,
@@ -12,6 +16,7 @@ SEVERITY_RANK = {
     "Severe": 4,
     "No Travel": 5,
 }
+WEATHER_LOCATIONS_PER_REQUEST = 50
 
 class ForecastDataError(ValueError):
     """Raised when a checkpoint has no usable forecast for its ETA."""
@@ -192,6 +197,11 @@ def forecast_value(hourly, variable, index):
     return value
 
 
+def forecast_location_key(checkpoint):
+    """Use the same coordinate precision sent to Open-Meteo for deduplication."""
+    return round(float(checkpoint["lat"]), 4), round(float(checkpoint["lng"]), 4)
+
+
 
 def _analyze_corridor(request):
     if request.method != "POST":
@@ -212,6 +222,7 @@ def _analyze_corridor(request):
     analyzed_routes = []
     # Store 48h heatmap points keyed by forecast hour offset (0 to 47)
     heatmap_48h = {h: [] for h in range(48)}
+    prepared_routes = []
 
     for r_idx, route in enumerate(routes):
         coords = route["coordinates"]
@@ -227,12 +238,66 @@ def _analyze_corridor(request):
             interval_miles,
             route.get("time_profile"),
         )
+        prepared_routes.append({
+            "route_index": r_idx,
+            "duration_sec": duration_sec,
+            "checkpoints": checkpoints,
+        })
+
+    # Routes often share checkpoints. Fetch each unique location once and batch
+    # locations into bounded requests, avoiding one serial network round trip per
+    # route while keeping query URLs and response payloads manageable.
+    unique_locations = {}
+    for route_data in prepared_routes:
+        for checkpoint in route_data["checkpoints"]:
+            key = forecast_location_key(checkpoint)
+            unique_locations.setdefault(key, {"lat": key[0], "lng": key[1]})
+    locations = list(unique_locations.values())
+    location_batches = [
+        locations[offset:offset + WEATHER_LOCATIONS_PER_REQUEST]
+        for offset in range(0, len(locations), WEATHER_LOCATIONS_PER_REQUEST)
+    ]
+
+    weather_by_location = {}
+    if location_batches:
         try:
-            weather_list = fetch_batch_48h_weather(checkpoints, departure_dt)
+            with ThreadPoolExecutor(max_workers=min(3, len(location_batches))) as pool:
+                weather_futures = [
+                    pool.submit(fetch_batch_48h_weather, batch, departure_dt)
+                    for batch in location_batches
+                ]
+                for batch, future in zip(location_batches, weather_futures):
+                    batch_weather = future.result()
+                    if len(batch_weather) != len(batch):
+                        raise ForecastDataError(
+                            "Weather service returned incomplete checkpoint data."
+                        )
+                    for checkpoint, forecast in zip(batch, batch_weather):
+                        weather_by_location[forecast_location_key(checkpoint)] = forecast
         except requests.RequestException as exc:
-            return JsonResponse({"error": f"Weather service error: {exc}"}, status=502)
-        if len(weather_list) != len(checkpoints):
-            raise ForecastDataError("Weather service returned incomplete route checkpoint data.")
+            response = getattr(exc, "response", None)
+            status_code = response.status_code if response is not None else None
+            detail = response.text[:300].strip() if response is not None else ""
+            logger.warning(
+                "Open-Meteo request failed (status=%s, type=%s).",
+                status_code or "connection error",
+                type(exc).__name__,
+            )
+            if status_code:
+                message = f"Weather provider returned HTTP {status_code}."
+                if detail:
+                    message += f" {detail}"
+            elif isinstance(exc, requests.Timeout):
+                message = "Weather provider timed out. Please retry the analysis."
+            else:
+                message = "Could not connect to the weather provider. Please retry the analysis."
+            return JsonResponse({"error": message}, status=502)
+
+    heatmap_seen = {hour: set() for hour in range(48)}
+    for route_data in prepared_routes:
+        r_idx = route_data["route_index"]
+        duration_sec = route_data["duration_sec"]
+        checkpoints = route_data["checkpoints"]
 
         severe_miles = 0.0
         high_miles = 0.0
@@ -243,7 +308,11 @@ def _analyze_corridor(request):
         worst_risk = "Low"
         checkpoint_results = []
 
-        for cp, w_data in zip(checkpoints, weather_list):
+        for cp in checkpoints:
+            location_key = forecast_location_key(cp)
+            w_data = weather_by_location.get(location_key)
+            if w_data is None:
+                raise ForecastDataError("Weather service returned incomplete route checkpoint data.")
             hourly = w_data.get("hourly", {})
             times = hourly.get("time", [])
 
@@ -256,16 +325,13 @@ def _analyze_corridor(request):
                 s_in = forecast_value(hourly, "snowfall", h)
                 weather_code = int(forecast_value(hourly, "weather_code", h))
                 risk_h = evaluate_risk(w_mph, r_in, s_in, load_lbs, weather_code)
-                heatmap_48h[h].append({
-                    "lat": cp["lat"],
-                    "lng": cp["lng"],
-                    "risk_score": SEVERITY_RANK[risk_h],  # 1 to 5 intensity for Leaflet.heat
-                    "risk_label": risk_h,
-                    "wind_mph": w_mph,
-                    "rain_in": r_in,
-                    "snow_in": s_in,
-                    "weather_code": weather_code,
-                })
+                if location_key not in heatmap_seen[h]:
+                    heatmap_48h[h].append({
+                        "lat": cp["lat"],
+                        "lng": cp["lng"],
+                        "risk_score": SEVERITY_RANK[risk_h],  # 1 to 5 intensity for Leaflet.heat
+                    })
+                    heatmap_seen[h].add(location_key)
 
             # Match estimated arrival to the same UTC hourly timeline for every
             # checkpoint, even when the route crosses time zones.
